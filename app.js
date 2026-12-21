@@ -58,7 +58,7 @@ try{ SAVED=JSON.parse(localStorage.getItem('rmt_saved')||'[]'); }catch(e){ SAVED
     {k:'scan',r:'tv',n:'فريش',s:'شاشة · مسح تلقائى'},
     {k:'profile',r:'skyline',n:'سكاى لاين',s:'شاشة · شاسيه صينى'},
     {k:'set',r:(sam<0?0:sam),n:'سامسونج',s:'شاشة · سامسونج'},
-    {k:'profile',r:'daky',n:'صن بلص داكى',s:'رسيفر · Sunplus 1506'}
+    {k:'profile',r:'daky',n:'صن بلص داكى',s:'رسيفر · NEC 00FF (مرشّح)'}
   ];
   if(!SAVED.length) SAVED=DEF;
   else {
