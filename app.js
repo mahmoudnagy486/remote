@@ -93,17 +93,16 @@ const brandCount = c => c==='ac' ? new Set([...acBrands.keys(), ...byCat.ac.keys
 const totalSets = c => c==='ac' ? (D.acs.length + [...byCat.ac.values()].reduce((n,a)=>n+a.length,0)) : [...byCat[c].values()].reduce((n,a)=>n+a.length,0);
 
 /* ---------- ready profiles ---------- */
-const DAKY = {addr:'FF 00', proto:'NECext', map:{
- 'POWER':'2F','MUTE':'8D','ZOOM':'27','SUB':'95','TIMESHIFT':'AD','GAME':'FD',
- 'TV/RADIO':'67','TTX/CC':'D7','FILELIST':'3D','TIMER':'F5','MENU':'F7','EXIT':'7D','OK':'87',
- 'EPG':'37','INFO':'17','AUDIO':'97','SAT':'A7','FAV':'A5','RECALL':'B5',
- 'UP':'57','DOWN':'1D','LEFT':'85','RIGHT':'B7',
- 'VOL+':'0F','VOL-':'07','CH+':'CF','CH-':'77',
- '1':'7F','2':'BF','3':'3F','4':'DF','5':'5F','6':'9F','7':'1F','8':'EF','9':'6F','0':'FF',
- 'PLAY':'3D','PAUSE':'AD','PREV':'47','NEXT':'DD','RED':'57','GREEN':'85','YELLOW':'B7','BLUE':'65'}};
+const DAKY = {addr:'00', proto:'NEC', map:{
+ 'POWER':'30','MUTE':'B0','VOL+':'5A','VOL-':'DA','CH+':'3A','CH-':'BA',
+ 'MENU':'4A','EXIT':'B4','OK':'EA','UP':'04','DOWN':'84','LEFT':'88','RIGHT':'08',
+ 'INFO':'34','EPG':'06','FAV':'86','TEXT':'7A','SUBTITLE':'1C','RECALL':'19',
+ 'RED':'EC','GREEN':'6C','YELLOW':'4C','BLUE':'2C','PLAY':'E9','PAUSE':'E9','PREV':'09','NEXT':'C9',
+ 'RETURN':'44','TV/RADIO':'A2','STOP':'71','REC':'61',
+ '1':'80','2':'40','3':'C0','4':'20','5':'A0','6':'60','7':'E0','8':'10','9':'90','0':'00'}};
 
 const PROFILES = {
-  daky:{name:'صن بلص داكى', sub:'رسيفر · Sunplus 1506', kind:'stb', base:DAKY},
+  daky:{name:'صن بلص داكى', sub:'رسيفر · NEC 00FF (مرشّح)', kind:'stb', base:DAKY},
   skyline:{name:'سكاى لاين', sub:'شاشة · شاسيه صينى', kind:'tv', base:null}
 };
 /* skyline base: pick a full TV set from the library */
@@ -137,13 +136,42 @@ function arabize(root){
 }
 const L=x=>'<span data-lat dir="auto" style="unicode-bidi:isolate">'+x+'</span>';
 function normQ(q){ q=String(q||'').replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).trim().toLowerCase(); for(const k in AR2EN){ if(q.includes(k)) q=q.split(k).join(AR2EN[k]); } return q; }
-function searchAll(q){
-  const nq=normQ(q); if(!nq) return {sets:[],acs:[]};
-  const res=[];
-  D.sets.forEach((s,i)=>{ const hay=(s.b+' '+s.m+' '+CATNAME[s.c]+' '+s.c).toLowerCase(); if(hay.includes(nq)) res.push({k:'set',i:i,s:s}); });
-  const acs=[];
-  D.acs.forEach((a,i)=>{ const hay=(a.b+' '+(a.m||[]).join(' ')+' تكييف ac').toLowerCase(); if(hay.includes(nq)) acs.push({k:'ac',i:i,a:a}); });
-  return {sets:res.slice(0,300), acs:acs.slice(0,150)};
+function scoreMatch(q, b, m){
+  b=String(b||'').toLowerCase(); m=String(m||'').toLowerCase();
+  if(b===q) return 100;
+  if(b.replace(/[\s._-]/g,'')===q) return 98;
+  if(b.startsWith(q)) return 85;
+  if(m===q) return 70;
+  if(b.includes(q)) return 60;
+  if(m.startsWith(q)) return 50;
+  if(m.includes(q)) return 30;
+  return 0;
+}
+function searchAll(q, cat){
+  const nq=normQ(q); if(!nq) return {sets:[],acs:[],total:0};
+  const res=[], seen=new Set();
+  D.sets.forEach((s,i)=>{
+    if(cat && s.c!==cat) return;
+    const sc=scoreMatch(nq, s.b, s.m);
+    if(!sc) return;
+    const key=s.b.toLowerCase()+'|'+String(s.m).toLowerCase().replace(/[\s._-]/g,'');
+    if(seen.has(key)) return;
+    seen.add(key);
+    res.push({i, s, sc});
+  });
+  res.sort((a,b)=> b.sc-a.sc || (b.s.n||0)-(a.s.n||0));
+  const acs=[]; const aseen=new Set();
+  D.acs.forEach((a,i)=>{
+    if(cat && cat!=='ac') return;
+    const sc=scoreMatch(nq, a.b, (a.m||[]).join(' '));
+    if(!sc) return;
+    const key=String(a.b).toLowerCase()+'|'+String((a.m||[''])[0]).toLowerCase();
+    if(aseen.has(key)) return;
+    aseen.add(key);
+    acs.push({i,a,sc});
+  });
+  acs.sort((x,y)=> y.sc-x.sc || ((y.a.m||[]).length-(x.a.m||[]).length));
+  return {sets:res, acs, total:res.length+acs.length};
 }
 
 /* ---------- helpers ---------- */
@@ -154,7 +182,7 @@ function supRatio(bt){
 }
 const el = (h)=>{const d=document.createElement('div');d.innerHTML=h.trim();return d.firstElementChild;};
 const app = document.getElementById('app');
-function go(screen, patch={}){ if(screen!=='scan' && SCAN.on && screen!=='scanname') stopScan(); if(!('adding' in patch) && screen!=='cat' && screen!=='brand') patch.adding=false; Object.assign(state, patch, {screen}); render(); window.scrollTo(0,0); }
+function go(screen, patch={}){ if(screen!=='cat' && screen!=='home'){ state.qcat=null; } if(screen!=='scan' && SCAN.on && screen!=='scanname') stopScan(); if(!('adding' in patch) && screen!=='cat' && screen!=='brand') patch.adding=false; Object.assign(state, patch, {screen}); render(); window.scrollTo(0,0); }
 function setNames(idx){ return new Set(D.sets[idx].bt.map(b=>b[0].toUpperCase())); }
 
 function addType(){
@@ -218,12 +246,19 @@ function home(){
 }
 
 function searchResults(){
-  const r=searchAll(state.q);
+  const cat=state.qcat||null;
+  const r=searchAll(state.q, cat);
+  const lim=state.qmore?400:40;
+  const chips=['','tv','ac','stb'].map(c=>`<div class="chip ${((cat||'')===c)?'on':''}" data-qcat="${c}" style="${((cat||'')===c)?'border-color:rgba(46,230,168,.5);color:var(--acc)':''}">${c?CATNAME[c]:'الكل'}</div>`).join('');
   const rows=[];
-  r.sets.forEach(x=>rows.push(`<div class="row-item" data-set="${x.i}"><div class="avatar">${(x.s.b||'?').trim()[0]}</div><div class="nm">${badge(x.s.c)}${x.s.b} ${L(x.s.m)}</div><div class="ct">${x.s.n||x.s.bt.length} زرار</div></div>`));
-  r.acs.forEach(x=>rows.push(`<div class="row-item" data-ac="${x.i}"><div class="avatar">${(x.a.b||'?').trim()[0]}</div><div class="nm">${badge('ac')}${L((x.a.m&&x.a.m[0])||'تكييف')} · ${x.a.b}</div><div class="ct">حالة كاملة</div></div>`));
-  return `<div class="sect" style="padding-top:14px"><h2>نتايج «${state.q}»</h2><span>${rows.length}</span></div>
-  <div class="list">${rows.length?rows.join(''):'<div class="note" style="padding:20px 8px">مفيش نتايج. جرّب اسم تانى أو استخدم «مش لاقى جهازك؟» فى الإعدادات.</div>'}</div>`;
+  r.sets.slice(0,lim).forEach(x=>rows.push(`<div class="row-item" data-set="${x.i}"><div class="avatar">${(x.s.b||'?').trim()[0]}</div><div class="nm">${badge(x.s.c)}${x.s.b} ${x.s.m&&x.s.m!=='—'?L(x.s.m):''}</div><div class="ct">${arD(x.s.n||0)} زرار</div></div>`));
+  r.acs.slice(0,lim).forEach(x=>rows.push(`<div class="row-item" data-ac="${x.i}"><div class="avatar">❄</div><div class="nm">${badge('ac')}${L((x.a.m&&x.a.m[0])||'تكييف')} · ${x.a.b}</div><div class="ct">حالة كاملة</div></div>`));
+  const more = r.total>lim ? `<div class="row-item" data-qmore="1" style="justify-content:center;color:var(--acc);font-size:13.5px">عرض كل النتايج (${arD(r.total)}) ›</div>` : '';
+  return `<div class="chips" style="padding-top:12px">${chips}</div>
+  <div class="sect" style="padding-top:12px"><h2>نتايج «${state.q}»</h2><span>${arD(r.total)}</span></div>
+  <div class="list">${rows.length?rows.join('')+more:
+    `<div class="note" style="padding:18px 8px;text-align:center">مفيش «${state.q}» فى المكتبة${cat?'':''}.<br>جرّب اسم الماركة بالإنجليزى، أو استخدم «مسح تلقائى» — التطبيق يبعت كود كل ٣ ثوانى لحد ما الجهاز يستجيب.</div>
+     <div class="row-item" data-scanpick="${cat||'tv'}" style="justify-content:center;color:var(--acc);font-size:13.5px">مسح تلقائى ›</div>`}</div>`;
 }
 
 function catScreen(c){
@@ -233,9 +268,15 @@ function catScreen(c){
   brands.sort((a,b)=>a.localeCompare(b,'ar'));
   if(c==='ac'){ const ci=brands.findIndex(b=>/^carrier$/i.test(b)); if(ci>0){ brands.splice(ci,1); brands.unshift('Carrier'); } }
   const counts = b => c==='ac' ? ((acBrands.get(b)||[]).length + (byCat.ac.get(b)||[]).length) : byCat[c].get(b).length;
+  if(state.q && state.qcat===c){
+    return `<div class="back" data-go="home">‹ رجوع</div>${topbar(CATNAME[c], 'بحث')}
+      <div class="search" style="margin:6px 16px 0"><span style="color:var(--dim)">⌕</span><input id="q" placeholder="ابحث فى ${CATNAME[c]}" value="${state.q}"></div>
+      ${searchResults()}`;
+  }
   return `
   <div class="back" data-go="home">‹ رجوع</div>
   ${topbar(CATNAME[c], `${brands.length} ماركة · ${totalSets(c)} ريموت`)}
+  <div class="search" style="margin:6px 16px 0"><span style="color:var(--dim)">⌕</span><input id="q" placeholder="ابحث فى ${CATNAME[c]}" value="${state.qcat===c?state.q:''}"></div>
   <div class="scanbar" data-scanpick="${c}">
     <div class="sic">◎</div>
     <div class="stx"><div class="st">مش لاقى جهازك؟ امسح</div>
@@ -256,9 +297,11 @@ function brandScreen(c,b){
   let idxs = c==='ac' ? (acBrands.get(b)||[]) : byCat[c].get(b);
   if(c!=='ac') idxs = idxs.slice().sort((x,y)=>supRatio(D.sets[y].bt)-supRatio(D.sets[x].bt));
   const acSets = c==='ac' ? (byCat.ac.get(b)||[]) : [];
+  const isCand = c!=='ac' && (idxs||[]).some(i=>D.sets[i] && D.sets[i].src==='cand');
   return `
   <div class="back" data-go="cat" data-c="${c}">‹ ${CATNAME[c]}</div>
   ${topbar(b, `${idxs.length} ريموت`)}
+  ${isCand?`<div class="note" style="margin:4px 16px 10px">${b} مش موجودة فى قواعد الأكواد المفتوحة. الموديلات اللى تحت مربوطة بشاسيهات صينية شائعة (NECext · RC5 · NEC) كمرشحين — مش أكواد رسمى. الأضمن: «مسح تلقائى».</div>`:''}
   <div class="list">
     ${idxs.map(i=>{
       const s = c==='ac' ? D.acs[i] : D.sets[i];
@@ -266,7 +309,7 @@ function brandScreen(c,b){
       const nmH = c==='ac' ? (String(s.m[0]||'').toLowerCase()==='unknown'||!s.m[0] ? 'موديل بدون اسم' : L(s.m[0])) : L(s.m);
       const sub = c==='ac' ? `${s.op?s.op.length:0} أوضاع · من ${s.min} لـ ${s.max}°` : `${s.n||s.bt.length} زرار`;
       return `<div class="row-item" data-${c==='ac'?'ac':'set'}="${i}" data-adding="${state.adding?1:0}">
-        <div class="avatar">${c==='ac'?'❄':'⌘'}</div><div class="nm">${nmH}</div><div class="ct">${sub}</div></div>`;
+        <div class="avatar">${c==='ac'?'❄':'⌘'}</div><div class="nm">${nmH}${(s.src==='cand')?' <span class="tag" style="background:rgba(255,176,32,.12);color:var(--warn);border-color:rgba(255,176,32,.3)">مرشّح</span>':''}</div><div class="ct">${sub}</div></div>`;
     }).join('')}
     ${acSets.map(i=>{ const st=D.sets[i]; return `<div class="row-item" data-set="${i}" data-adding="${state.adding?1:0}">
       <div class="avatar">⌘</div><div class="nm">${L(st.m)}</div><div class="ct">${st.n||st.bt.length} زرار</div></div>`; }).join('')}
@@ -336,9 +379,12 @@ function remoteScreen(i){
   const has = setNames(i);
   CURMAP={}; CURAC=null;
   s.bt.forEach(b=>{ const k=b[0].toUpperCase(); if(!CURMAP[k]) CURMAP[k]= b[1]==='p' ? [b[2],b[3],b[4],b[5],'p'] : [b[2],b[3],b[4],b[5],'q']; });
+  const cand = s.src==='cand';
   return `
   <div class="back" data-go="brand" data-c="${s.c}" data-b="${s.b}">‹ ${s.b}</div>
-  ${rbody(L(s.m), s.b+' · '+s.bt.length+' زرار', tvStbInner(has,{stb:s.c==='stb'}))}`;
+  ${rbody(L(s.m), s.b+' · '+s.bt.length+' زرار', tvStbInner(has,{stb:s.c==='stb'}))}
+  ${cand?`<div class="note" style="margin:12px 16px">⚠️ ده كود شاسيه صينى شائع (${String(s.m).split('·').pop().trim()}) مرشّح لـ ${s.b} — مش كود رسمى من الشركة. جرّبه، ولو ماشتغلش استخدم المسح التلقائى.</div>
+  <div class="row-item" data-scanpick="tv" style="justify-content:center;color:var(--acc);font-size:13.5px">مسح تلقائى من الأول ›</div>`:''}`;
 }
 
 /* AC remote */
@@ -372,7 +418,8 @@ function stbPad(name, sub, map, proto, addr, note){
 /* ready profile remote: Daky receiver layout from the photo */
 function profileScreen(id){
   const p = PROFILES[id];
-  if(id==='daky'){ return stbPad(p.name, p.sub, p.base.map, p.base.proto, p.base.addr, ''); }
+  if(id==='daky'){ return stbPad(p.name, p.sub, p.base.map, p.base.proto, p.base.addr,
+    '⚠️ مجموعة NEC <bdi>00FF</bdi> — أشهر عيلة رسيفرات صينى (Sunplus). مش كود رسمى من «داكى»: مفيش أى مصدر مفتوح فيه أكواد داكى. المصدر: قائمة Tasmota لأكواد IR (Smart Receiver VX/CX). لو الأزرار مش مظبوطة، استخدم المسح التلقائى — بيجرّب العيلة كلها كود كل ٣ ثوانى.'); }
   // skyline: same physical body as the library remotes
   const merged = p.base.merged || new Map();
   CURMAP={}; CURAC=null;
@@ -405,6 +452,21 @@ function settings(){
 }
 
 /* ---------- IR send ---------- */
+/* يلاقى جسر الإرسال اللى الغلاف بيحقنه، بأى اسم من الأسماء الشائعة */
+const BRIDGE_NAMES=['IRBridge','AndroidIR','Android','NativeIR','AndroidBridge','IR'];
+const BRIDGE_METHODS=['transmit','transmitIR','sendIR','irTransmit','send'];
+let BR_FOUND=null;
+function BR(){
+  if(BR_FOUND!==null) return BR_FOUND;
+  for(const n of BRIDGE_NAMES){
+    const o=window[n];
+    if(!o) continue;
+    for(const m of BRIDGE_METHODS){
+      try{ if(typeof o[m]==='function'){ BR_FOUND={name:n,method:m,obj:o}; return BR_FOUND; } }catch(e){}
+    }
+  }
+  BR_FOUND=false; return false;
+}
 let LAST=null;
 function record(freq, arr, err, res){
   LAST={freq:freq, n:arr?arr.length:0, head:arr?arr.slice(0,10):[], at:new Date().toLocaleTimeString('ar-EG'), err:err||null,
@@ -453,16 +515,18 @@ function sendCode(proto, addr, cmd, sub){
     let r = window.IRCODE.encode(proto, addr, cmd, sub);
     if(!r) r = preLookup(proto, addr, cmd, sub);
     if(!r){ record(0,null,'بروتوكول غير مدعوم: '+proto); return false; }
-    if(!(window.IRBridge && window.IRBridge.transmit)){ record(r.freq, r.pattern, 'الجسر غير موجود'); return false; }
-    const ret = window.IRBridge.transmit(r.freq, JSON.stringify(r.pattern));
+    const b=BR();
+    if(!b){ record(r.freq, r.pattern, 'الجسر غير موجود'); return false; }
+    const ret = b.obj[b.method](r.freq, JSON.stringify(r.pattern));
     record(r.freq, r.pattern, null, ret);
     return true;
   }catch(e){ record(0,null,String(e&&e.message||e)); return false; }
 }
 function sendRaw(freq, arr){
   try{
-    if(!(window.IRBridge && window.IRBridge.transmit)){ record(freq||38000, arr, 'الجسر غير موجود'); return false; }
-    const ret = window.IRBridge.transmit(freq||38000, JSON.stringify(arr));
+    const b=BR();
+    if(!b){ record(freq||38000, arr, 'الجسر غير موجود'); return false; }
+    const ret = b.obj[b.method](freq||38000, JSON.stringify(arr));
     record(freq||38000, arr, null, ret);
     return true;
   }catch(e){ record(freq||38000, arr, String(e&&e.message||e)); return false; }
@@ -491,7 +555,7 @@ function acLookup(a, name){
 }
 
 function diag(){
-  const br = !!(window.IRBridge && window.IRBridge.transmit);
+  const b=BR(); const br=!!b;
   let em='—', mdl='—', cf='—';
   try{ if(window.IRBridge && window.IRBridge.hasEmitter) em = window.IRBridge.hasEmitter() ? 'نعم' : 'لا'; }catch(e){ em='خطأ'; }
   try{ if(window.IRBridge && window.IRBridge.model) mdl = window.IRBridge.model(); }catch(e){}
@@ -501,7 +565,7 @@ function diag(){
   <div class="back" data-go="settings">‹ الإعدادات</div>
   ${topbar('تشخيص الإرسال','اختبار مباشر للجسر')}
   <div class="settings">
-    <div class="kv"><span>الجسر (IRBridge)</span><span class="v">${br?'موجود':'مش موجود'}</span></div>
+    <div class="kv"><span>الجسر (IRBridge)</span><span class="v">${br?('موجود · '+b.name+'.'+b.method):'مش موجود'}</span></div>
     <div class="kv"><span>hasEmitter</span><span class="v">${em}</span></div>
     <div class="kv"><span>الموديل</span><span class="v">${mdl}</span></div>
     <div class="kv"><span>الترددات</span><span class="v">${cf}</span></div>
@@ -717,6 +781,7 @@ function render(){
   if(q){
     q.addEventListener('input', e=>{
       state.q=e.target.value;
+      if(!state.qcat) state.qcat=null;
       render();
       const n=document.getElementById('q');
       if(n){ n.focus(); n.setSelectionRange(n.value.length,n.value.length); }
@@ -735,7 +800,7 @@ function render(){
 
 /* ---------- events ---------- */
 document.addEventListener('click', e=>{
-  const t=e.target.closest('[data-go],[data-cat],[data-brand],[data-set],[data-ac],[data-profile],[data-theme],[data-send],[data-font],[data-t1],[data-t2],[data-t3],[data-t4],[data-t5],[data-add],[data-addtype],[data-saved],[data-fresh],[data-scanpick],[data-scanok],[data-scannext],[data-scanstop],[data-scanback],[data-scansave],[data-scanmode],[data-scanbrand],[data-scanback2],[data-scanshort],[data-scanresume]');
+  const t=e.target.closest('[data-go],[data-cat],[data-brand],[data-set],[data-ac],[data-profile],[data-theme],[data-send],[data-font],[data-t1],[data-t2],[data-t3],[data-t4],[data-t5],[data-add],[data-addtype],[data-saved],[data-fresh],[data-scanpick],[data-scanok],[data-scannext],[data-scanstop],[data-scanback],[data-scansave],[data-scanmode],[data-scanbrand],[data-scanback2],[data-scanshort],[data-scanresume],[data-qcat],[data-qmore]');
   if(!t) return;
   if(t.dataset.scanpick){
     const v=t.dataset.scanpick;
@@ -800,6 +865,8 @@ document.addEventListener('click', e=>{
   if(t.dataset.theme){ state.theme = state.theme==='dark'?'light':'dark'; render(); return; }
   if(t.dataset.send){ t.style.filter='brightness(1.4)'; setTimeout(()=>t.style.filter='',120); fire(t.dataset.send); return; }
   if(t.dataset.go){ go(t.dataset.go, {c:t.dataset.c||state.c, b:t.dataset.b||state.b}); return; }
+  if(t.dataset.qcat!==undefined){ state.qcat=t.dataset.qcat||null; state.qmore=false; render(); return; }
+  if(t.dataset.qmore){ state.qmore=true; render(); return; }
   if(t.dataset.cat){ go('cat',{c:t.dataset.cat}); return; }
   if(t.dataset.brand){ const [c,b]=t.dataset.brand.split('|'); go('brand',{c,b}); return; }
   if(t.dataset.set){
