@@ -1,4 +1,34 @@
-const D = window.IRDATA;
+const IDX = window.IRIDX || {b:[],s:[],k:[]};
+const CATS=['tv','stb','ac'];
+const D = {sets:[], acs:[]};
+IDX.s.forEach(x=>D.sets.push({c:CATS[x[0]], b:IDX.b[x[1]], m:x[2], n:x[3], src:x[4], chi:x[5], pos:x[6], bt:[]}));
+const CH_SETS={};
+D.sets.forEach((s,i)=>{ (CH_SETS[s.chi]=CH_SETS[s.chi]||[]).push(i); });
+const CH_LOAD={};
+window.IRCH=function(chi,payload){
+  const P=payload.p, N=payload.n;
+  payload.s.forEach((st,pos)=>{
+    const si=(CH_SETS[chi]||[])[pos]; if(si===undefined) return;
+    const set=D.sets[si]; const bt=[];
+    st[2].forEach(g=>{
+      const kind=g[0], proto=P[g[1]], a=g[2], b=g[3];
+      g[4].forEach(x=>{ const nm=N[x[0]]; if(kind==='p') bt.push([nm,'p',proto,a,b,x[1]]); else bt.push([nm,'q',proto,a,b,x[1]]); });
+    });
+    set.bt=bt;
+  });
+};
+function loadChunk(chi,cb){
+  if(CH_LOAD[chi]==='ok'){ if(cb) cb(); return; }
+  if(CH_LOAD[chi] && CH_LOAD[chi]!=='err'){ if(cb) CH_LOAD[chi].push(cb); return; }
+  if(CH_LOAD[chi]==='err'){ if(cb) cb(); return; }
+  CH_LOAD[chi]=cb?[cb]:[];
+  const list=CH_LOAD[chi];
+  const sc=document.createElement('script');
+  sc.src=IDX.k[chi];
+  sc.onload=()=>{ CH_LOAD[chi]='ok'; list.forEach(f=>{try{f()}catch(e){}}); if(!window.IRPRE) setTimeout(()=>loadPre(()=>{}), 1500); };
+  sc.onerror=()=>{ CH_LOAD[chi]='err'; list.forEach(f=>{try{f()}catch(e){}}); };
+  document.head.appendChild(sc);
+}
 if(window.ACMETA){
   D.acs = window.ACMETA.map(a=>{
     const o={b:a.b,m:(a.m&&a.m.length)?a.m.slice():['موديل بدون اسم'],min:a.min,max:a.max,fan:a.fan,op:a.op,cmd:a.cmd};
@@ -16,7 +46,11 @@ function applyFont(){ document.documentElement.style.setProperty('--font', "'"+F
 const state = {screen:'home', c:null, b:null, idx:null, ac:null, profile:null, theme:'dark', q:'', sq:'', adding:false};
 
 let SAVED=[];
-let SCAN={cat:null, idx:0, timer:null, on:false, name:'', mode:'pwr', brand:''};
+let SCAN={cat:null, idx:0, timer:null, on:false, name:'', mode:'pwr', brand:'', gap:2600};
+const SCANKEY='rmt_scan';
+function saveScanPos(){ try{ localStorage.setItem(SCANKEY, JSON.stringify({cat:SCAN.cat,brand:SCAN.brand,mode:SCAN.mode,idx:SCAN.idx,name:SCAN.name,ts:Date.now()})); }catch(e){} }
+function loadScanPos(cat,brand){ try{ const o=JSON.parse(localStorage.getItem(SCANKEY)||'null'); if(!o||o.cat!==cat) return null; if(brand!==undefined && brand!==null && o.brand!==brand) return null; return o; }catch(e){ return null; } }
+function clearScanPos(){ try{ localStorage.removeItem(SCANKEY); }catch(e){} }
 try{ SAVED=JSON.parse(localStorage.getItem('rmt_saved')||'[]'); }catch(e){ SAVED=[]; }
 (function(){
   const sam=D.sets.findIndex(x=>x.c==='tv' && /samsung/i.test(x.b));
@@ -109,13 +143,13 @@ function searchAll(q){
   D.sets.forEach((s,i)=>{ const hay=(s.b+' '+s.m+' '+CATNAME[s.c]+' '+s.c).toLowerCase(); if(hay.includes(nq)) res.push({k:'set',i:i,s:s}); });
   const acs=[];
   D.acs.forEach((a,i)=>{ const hay=(a.b+' '+(a.m||[]).join(' ')+' تكييف ac').toLowerCase(); if(hay.includes(nq)) acs.push({k:'ac',i:i,a:a}); });
-  return {sets:res.slice(0,40), acs:acs.slice(0,20)};
+  return {sets:res.slice(0,300), acs:acs.slice(0,150)};
 }
 
 /* ---------- helpers ---------- */
 function supRatio(bt){
   if(!bt||!bt.length) return 0;
-  let ok=0; for(const b of bt){ if(b[1]!=='p' || (window.IRCODE && window.IRCODE.supported(b[2]))) ok++; }
+  let ok=0; for(const b of bt){ if(b[1]==='q' || b[1]!=='p' || (window.IRCODE && window.IRCODE.supported(b[2]))) ok++; }
   return ok/bt.length;
 }
 const el = (h)=>{const d=document.createElement('div');d.innerHTML=h.trim();return d.firstElementChild;};
@@ -186,7 +220,7 @@ function home(){
 function searchResults(){
   const r=searchAll(state.q);
   const rows=[];
-  r.sets.forEach(x=>rows.push(`<div class="row-item" data-set="${x.i}"><div class="avatar">${(x.s.b||'?').trim()[0]}</div><div class="nm">${badge(x.s.c)}${x.s.b} ${L(x.s.m)}</div><div class="ct">${x.s.bt.length} زرار</div></div>`));
+  r.sets.forEach(x=>rows.push(`<div class="row-item" data-set="${x.i}"><div class="avatar">${(x.s.b||'?').trim()[0]}</div><div class="nm">${badge(x.s.c)}${x.s.b} ${L(x.s.m)}</div><div class="ct">${x.s.n||x.s.bt.length} زرار</div></div>`));
   r.acs.forEach(x=>rows.push(`<div class="row-item" data-ac="${x.i}"><div class="avatar">${(x.a.b||'?').trim()[0]}</div><div class="nm">${badge('ac')}${L((x.a.m&&x.a.m[0])||'تكييف')} · ${x.a.b}</div><div class="ct">حالة كاملة</div></div>`));
   return `<div class="sect" style="padding-top:14px"><h2>نتايج «${state.q}»</h2><span>${rows.length}</span></div>
   <div class="list">${rows.length?rows.join(''):'<div class="note" style="padding:20px 8px">مفيش نتايج. جرّب اسم تانى أو استخدم «مش لاقى جهازك؟» فى الإعدادات.</div>'}</div>`;
@@ -230,12 +264,12 @@ function brandScreen(c,b){
       const s = c==='ac' ? D.acs[i] : D.sets[i];
       const nm = c==='ac' ? (s.m[0]||'تكييف') : s.m;
       const nmH = c==='ac' ? (String(s.m[0]||'').toLowerCase()==='unknown'||!s.m[0] ? 'موديل بدون اسم' : L(s.m[0])) : L(s.m);
-      const sub = c==='ac' ? `${s.op?s.op.length:0} أوضاع · من ${s.min} لـ ${s.max}°` : `${s.bt.length} زرار`;
+      const sub = c==='ac' ? `${s.op?s.op.length:0} أوضاع · من ${s.min} لـ ${s.max}°` : `${s.n||s.bt.length} زرار`;
       return `<div class="row-item" data-${c==='ac'?'ac':'set'}="${i}" data-adding="${state.adding?1:0}">
         <div class="avatar">${c==='ac'?'❄':'⌘'}</div><div class="nm">${nmH}</div><div class="ct">${sub}</div></div>`;
     }).join('')}
     ${acSets.map(i=>{ const st=D.sets[i]; return `<div class="row-item" data-set="${i}" data-adding="${state.adding?1:0}">
-      <div class="avatar">⌘</div><div class="nm">${L(st.m)}</div><div class="ct">${st.bt.length} زرار</div></div>`; }).join('')}
+      <div class="avatar">⌘</div><div class="nm">${L(st.m)}</div><div class="ct">${st.n||st.bt.length} زرار</div></div>`; }).join('')}
   </div>`;
 }
 
@@ -272,7 +306,8 @@ function keyUI(has){
 }
 function tvStbInner(has, opts){
   opts=opts||{};
-  const {K,A,row,okKey,hasAny}=keyUI(has);
+  const {K,A,row,okKey,hasAny,resolve}=keyUI(has);
+  const navOk = ['Up','Down','Left','Right','OK'].some(n=>resolve(n));
   const colored = row(['Red','Green','Yellow','Blue'],'rcolors');
   const extra = `${row(['ZOOM','SUB','TIMESHIFT','GAME'],'rgrid4')}${row(['TV/RADIO','TTX/CC','FILELIST','TIMER'],'rgrid4')}${row(['PREV','PLAY','NEXT'],'rgrid3')}`;
   const vol = hasAny(['Vol+','Vol-']) ? `<div class="rock">${K('Vol+','','VOL +')}${K('Vol-','','VOL −')}</div>` : '';
@@ -281,7 +316,7 @@ function tvStbInner(has, opts){
     <div class="rtop">${K('Power','pw','⏻')}</div>
     ${row(['Mute','Source'],'rgrid3')}
     ${opts.stb?extra:''}
-    <div class="rnav">${K('Menu','side')}<div class="disc">${A('','')}${A('Up','▲')}${A('','')}${A('Left','◀')}${okKey()}${A('Right','▶')}${A('','')}${A('Down','▼')}${A('','')}</div>${K('Exit','side')}</div>
+    ${navOk?`<div class="rnav">${K('Menu','side')}<div class="disc">${A('','')}${A('Up','▲')}${A('','')}${A('Left','◀')}${okKey()}${A('Right','▶')}${A('','')}${A('Down','▼')}${A('','')}</div>${K('Exit','side')}</div>`:(hasAny(['Menu','Exit'])?`<div class="rgrid3">${K('Menu')}${K('Exit')}</div>`:'')}
     ${row(['Info','Guide','EPG'],'rgrid3')}
     ${row(['Text','Subtitle','Sleep'],'rgrid3')}
     ${(vol||ch)?`<div class="rockers">${vol}${ch}</div>`:''}
@@ -292,9 +327,15 @@ function tvStbInner(has, opts){
 }
 
 function remoteScreen(i){
-  const s = D.sets[i]; const has = setNames(i);
+  const s = D.sets[i];
+  if(!s.bt || !s.bt.length){
+    loadChunk(s.chi, ()=>{ if(state.screen==='remote' && state.idx===i) render(); });
+    return `<div class="back" data-go="brand" data-c="${s.c}" data-b="${s.b}">‹ ${s.b}</div>
+      ${topbar(L(s.m), s.b)}<div class="note" style="text-align:center;padding:28px 16px">بيحمّل أكواد ${s.b}…</div>`;
+  }
+  const has = setNames(i);
   CURMAP={}; CURAC=null;
-  s.bt.forEach(b=>{ const k=b[0].toUpperCase(); if(!CURMAP[k]) CURMAP[k]= b[1]==='p' ? [b[2],b[3],b[5],b[4]] : ['RAW',b[2],b[5]]; });
+  s.bt.forEach(b=>{ const k=b[0].toUpperCase(); if(!CURMAP[k]) CURMAP[k]= b[1]==='p' ? [b[2],b[3],b[4],b[5],'p'] : [b[2],b[3],b[4],b[5],'q']; });
   return `
   <div class="back" data-go="brand" data-c="${s.c}" data-b="${s.b}">‹ ${s.b}</div>
   ${rbody(L(s.m), s.b+' · '+s.bt.length+' زرار', tvStbInner(has,{stb:s.c==='stb'}))}`;
@@ -344,7 +385,7 @@ function profileScreen(id){
 function settings(){
   return `
   <div class="back" data-go="home">‹ الرئيسية</div>
-  ${topbar('الإعدادات','ريموت · نسخة ١٫٠')}
+  ${topbar('الإعدادات','ريموت · نسخة ١٫٢')}
   <div class="settings">
     <div class="set"><div class="l">الثيم</div><div class="swatches">
       <div class="sw on" style="background:#0a1120"></div><div class="sw" style="background:#12251f"></div>
@@ -352,12 +393,13 @@ function settings(){
     <div class="set"><div class="l">الوضع الليلى</div><div class="v">${state.theme==='dark'?'مفتوح':'مقفول'}</div></div>
     <div class="sect" style="padding:14px 2px 4px"><h2>الخط</h2><span>${FONTS.find(f=>f[0]===FONT)?FONTS.find(f=>f[0]===FONT)[1]:''}</span></div>
     <div class="fgrid">${FONTS.map(f=>`<div class="fopt ${f[0]===FONT?'on':''}" style="font-family:'${f[0]}',sans-serif;font-weight:700" data-font="${f[0]}">${f[1]}</div>`).join('')}</div>
-    <div class="set"><div class="l">المصادر</div><div class="v">Flipper-IRDB · SmartIR</div></div>
+    <div class="set"><div class="l">المصادر</div><div class="v">Flipper-IRDB · irdb · SmartIR</div></div>
     <div class="set"><div class="l">تحديث المكتبة</div><div class="v" style="color:var(--acc)">محدَّث</div></div>
     <div class="set" data-go="diag"><div class="l">تشخيص الإرسال</div><div class="v">اختبار سريع</div></div>
     <div class="set" data-scanpick="1"><div class="l">مش لاقى جهازك؟</div><div class="v">مسح تلقائى</div></div>
     <div class="note">كل الأكواد جوه التطبيق، مفيش نت ولا حساب.<br>
-    المكتبة: Flipper-IRDB (<span data-lat>CC0</span>) · SmartIR (MIT) · أكواد irdb.<br>
+    المكتبة: Flipper-IRDB (<span data-lat>CC0</span>) · irdb (Simon Peter and contributors) · SmartIR (MIT) · أكواد IrpTransmogrifier.<br>
+    الأكواد بتتحمّل عند فتح الجهاز، مش كلها فى الذاكرة.<br>
     الإرسال بيحتاج إيميتر IR فى الموبايل.</div>
   </div>`;
 }
@@ -371,9 +413,30 @@ function record(freq, arr, err, res){
   if(t){ t.textContent = err ? ('مشكلة: '+err) : arD('اتبعت ✓ '+ (arr?arr.length:0) +' نبضة · '+Math.round((freq||38000)/1000)+' كيلو');
     t.classList.add('on'); clearTimeout(window.__tt); window.__tt=setTimeout(()=>t.classList.remove('on'),1600); }
 }
-function preKey(proto, addr, cmd, sub){
-  const hb=(v)=>{ const n=parseInt(String(v),16); const x=isNaN(n)?0:(n&0xFF); return x.toString(16).toUpperCase().padStart(2,'0'); };
-  return proto+'|'+hb(addr)+'|'+hb(sub===undefined?0:sub)+'|'+hb(cmd);
+function preKey(proto, D, S, F){ return proto+'|'+D+'|'+S+'|'+F; }
+let PRE_LOADING=false;
+function loadPre(cb){
+  if(window.IRPRE){ cb(); return; }
+  if(PRE_LOADING) return;
+  PRE_LOADING=true;
+  const sc=document.createElement('script'); sc.src='irdata.js';
+  sc.onload=()=>{ PRE_LOADING=false; cb(); };
+  sc.onerror=()=>{ PRE_LOADING=false; };
+  document.head.appendChild(sc);
+}
+function sendPre(proto,D,S,F){
+  const key=preKey(proto,D,S,F);
+  const go2=()=>{
+    const t=window.IRPRE; const e=t&&t[key];
+    if(!e){ record(0,null,'كود مش موجود: '+key); return; }
+    try{
+      const bin=atob(e.p); const n=bin.length>>1; const out=new Array(n);
+      for(let i=0;i<n;i++) out[i]=(bin.charCodeAt(2*i)<<8)|bin.charCodeAt(2*i+1);
+      sendRaw(e.f||38000, out);
+    }catch(err){ record(0,null,String(err)); }
+  };
+  if(!window.IRPRE){ loadPre(go2); return true; }
+  go2(); return true;
 }
 function preLookup(proto, addr, cmd, sub){
   const t=window.IRPRE; if(!t) return null;
@@ -414,7 +477,8 @@ function fire(name){
   if(!CURMAP) return;
   const e = CURMAP[String(name).toUpperCase()] || CURMAP[name];
   if(!e) return;
-  sendCode(e[0], e[1], e[2], e[3]);
+  if(e[4]==='q') sendPre(e[0], e[1], e[2], e[3]);
+  else sendCode(e[0], e[1], e[3], e[2]);
 }
 function acLookup(a, name){
   const c=a.cmd||{};
@@ -481,11 +545,19 @@ function famList(cat, brand){
       if(!e.ch && ['CH+','CHNEXT','CHUP','PROGRAM+','PRG+','P+','CHANNEL+'].includes(nm)) e.ch=[b[2],b[3],b[4],b[5]];
     });
   });
-  return [...fam.values()].filter(e=>e.pwr);
+  const res=[...fam.values()].filter(e=>e.pwr);
+  if(!res.length && window.IRFAM){
+    const all=(window.IRFAM[cat]||[]);
+    const q=String(brand||'').toLowerCase();
+    const f=all.filter(e=>String(e.n||'').toLowerCase().indexOf(q)>=0);
+    return f.length?f:all;
+  }
+  return res;
 }
 function stopScan(){ if(SCAN.timer){ clearTimeout(SCAN.timer); SCAN.timer=null; } SCAN.on=false; }
-function startScan(cat, name, mode, brand){
+function startScan(cat, name, mode, brand, resume){
   stopScan(); SCAN.cat=cat; SCAN.idx=0; SCAN.on=true; SCAN.mode=(mode||SCAN.mode||'pwr'); SCAN.brand=brand||'';
+  if(resume){ const o=loadScanPos(cat,brand||''); if(o){ SCAN.idx=o.idx||0; SCAN.mode=o.mode||SCAN.mode; } }
   SCAN.name=(name||(cat==='ac'?'التكييف':(cat==='stb'?'الرسيفر':'الشاشة'))); SCAN.back=(name?'cat':'settings');
   if(cat==='ac' && !window.IRAC){ go('scan'); render(); loadAC(()=>{ if(SCAN.cat==='ac'){ tickScan(); } }); return; }
   go('scan'); tickScan();
@@ -518,9 +590,10 @@ function tickScan(){
   const list=famList(SCAN.cat, SCAN.brand);
   if(SCAN.idx>=list.length){ stopScan(); render(); return; }
   scanSendOnce();
-  setTimeout(()=>{ if(SCAN.on) scanSendOnce(); }, 400);
+  setTimeout(()=>{ if(SCAN.on) scanSendOnce(); }, 350);
+  saveScanPos();
   render();
-  SCAN.timer=setTimeout(()=>{ SCAN.idx++; tickScan(); }, 1000);
+  SCAN.timer=setTimeout(()=>{ SCAN.idx++; tickScan(); }, SCAN.gap||2600);
 }
 function scanScreen(){
   const list=famList(SCAN.cat, SCAN.brand); const it=list[SCAN.idx];
@@ -532,19 +605,23 @@ function scanScreen(){
   <div class="back" data-scanback="1">‹ رجوع</div>
   ${topbar('مسح تلقائى', isAC?'تكييفات':(SCAN.cat==='stb'?'رسيفرات':'شاشات'))}
   <div class="settings">
-    <div class="kv"><span>${isAC?'التكييف اللى بيتبعت دلوقتى':'العيلة اللى بتتبعت دلوقتى'}</span><span class="v" style="font-family:inherit;direction:rtl">${arD(SCAN.idx+1)} من ${arD(list.length)}</span></div>
-    <div class="note" style="text-align:center;font-size:13px">${it?L(it.n):'—'}</div>
+    <div class="sprogress">
+      <div class="sp-num">بجرّب الكود ${arD(SCAN.idx+1)} من ${arD(list.length)}</div>
+      <div class="sp-bar"><i style="width:${list.length?Math.round(100*(SCAN.idx+1)/list.length):0}%"></i></div>
+      <div class="sp-code">${it?L(it.n):'—'}</div>
+      <div class="sp-hint">كل ${arD(Math.round((SCAN.gap||2600)/1000))} ثانية كود واحد — استنى لما الجهاز يستجيب</div>
+    </div>
     ${isAC?'':`<div class="smodes"><span class="slbl">بيبعت:</span>${modeChip('pwr','باور')}${modeChip('vol','صوت')}${modeChip('ch','تقليب')}</div>`}
     <div class="pad" style="margin-top:6px">
       <div style="text-align:center;font-size:15px;margin-bottom:12px">${Q}<div style="font-size:12px;color:var(--dim);margin-top:4px">${H}</div></div>
-      <div class="b ok" style="min-height:64px;font-size:17px" data-scanok="1">أيوه ✓</div>
+      <div class="b ok" style="min-height:66px;font-size:18px" data-scanok="1">الجهاز استجاب ✓</div>
       <div class="g3" style="margin-top:10px">
-        <div class="b" data-scannext="1">لأ</div>
-        <div class="b" data-scanstop="1">إيقاف</div>
+        <div class="b" data-scannext="1">كمّل</div>
+        <div class="b" data-scanstop="1">وقف</div>
         <div class="b" data-scanback="1">رجوع</div>
       </div>
     </div>
-    <div class="note">${isAC?'بيبعت أمر درجة حرارة (٢٥°) لتكييف كل ثانية (أمر كل ٠٫٤ ثانية + وقفة ٠٫٦). أول ما التكييف يستجيب دوس «أيوه».':'بيتبعت الكود المختار لعيلة كل ثانية (كود كل ٠٫٤ ثانية + وقفة ٠٫٦). أول ما الجهاز يستجيب دوس «أيوه» وهو هيحفظ العيلة كلها.'}</div>
+    <div class="note">${isAC?'بيبعت أمر درجة حرارة (٢٥°) للتكييف كل ٣ ثوانى. أول ما الدرجة تتغير دوس «الجهاز استجاب».':'كود واحد كل ٣ ثوانى، والرقم فوق بيوريك إنت فى أنهى كود. أول ما الجهاز يستجيب دوس «الجهاز استجاب» وهو هيحفظ العيلة كلها. لو قفلت التطبيق ورجعت، هيكمّل من نفس الكود.'}</div>
   </div>`;
 }
 function scanBrandScreen(){
@@ -575,6 +652,7 @@ function scanBrandScreen(){
   <div class="sect" style="padding-top:14px"><h2>ماركاتك</h2><span>ابدأ على طول</span></div>
   <div class="chips">${SHORTCUTS.map(s=>`<div class="chip" ${s.act} style="border-color:rgba(46,230,168,.4);color:var(--acc)">${s.l}</div>`).join('')}</div>
   <div class="list" style="margin-top:12px">
+    ${(()=>{ const o=loadScanPos(c); return o?`<div class="row-item" data-scanresume="1" style="justify-content:center;color:var(--warn);font-size:13.5px">كمّل من الكود ${arD(o.idx+1)} (${o.name||''}) ›</div>`:''; })()}
     <div class="row-item" data-scanbrand="*" style="justify-content:center;color:var(--acc);font-size:13.5px">مش لاقى ماركتى › امسح كل الماركات</div>
     ${brands.length?brands.map(b=>`<div class="row-item" data-scanbrand="${b}"><div class="avatar">${b.trim()[0]}</div><div class="nm">${b}</div><div class="ct">›</div></div>`).join('')
       :`<div class="note" style="text-align:center">مفيش ماركة بالاسم ده. جرّب حروف أقل أو «مش لاقى ماركتى».</div>`}
@@ -657,16 +735,16 @@ function render(){
 
 /* ---------- events ---------- */
 document.addEventListener('click', e=>{
-  const t=e.target.closest('[data-go],[data-cat],[data-brand],[data-set],[data-ac],[data-profile],[data-theme],[data-send],[data-font],[data-t1],[data-t2],[data-t3],[data-t4],[data-t5],[data-add],[data-addtype],[data-saved],[data-fresh],[data-scanpick],[data-scanok],[data-scannext],[data-scanstop],[data-scanback],[data-scansave],[data-scanmode],[data-scanbrand],[data-scanback2],[data-scanshort]');
+  const t=e.target.closest('[data-go],[data-cat],[data-brand],[data-set],[data-ac],[data-profile],[data-theme],[data-send],[data-font],[data-t1],[data-t2],[data-t3],[data-t4],[data-t5],[data-add],[data-addtype],[data-saved],[data-fresh],[data-scanpick],[data-scanok],[data-scannext],[data-scanstop],[data-scanback],[data-scansave],[data-scanmode],[data-scanbrand],[data-scanback2],[data-scanshort],[data-scanresume]');
   if(!t) return;
   if(t.dataset.scanpick){
     const v=t.dataset.scanpick;
     if(v==='1'){ go('addtype'); state.scanPick=true; return; }
     state.scanType=v; go('scanbrand'); return;
   }
-  if(t.dataset.scanok){ stopScan(); go('scanname'); return; }
-  if(t.dataset.scannext){ if(SCAN.on){ clearTimeout(SCAN.timer); SCAN.idx++; tickScan(); } return; }
-  if(t.dataset.scanstop){ stopScan(); go('settings'); return; }
+  if(t.dataset.scanok){ stopScan(); saveScanPos(); go('scanname'); return; }
+  if(t.dataset.scannext){ if(SCAN.on){ clearTimeout(SCAN.timer); SCAN.idx++; saveScanPos(); tickScan(); } return; }
+  if(t.dataset.scanstop){ stopScan(); saveScanPos(); go('settings'); return; }
   if(t.dataset.scanback){ stopScan(); go(SCAN.back==='cat'?'cat':'settings', {c:'tv'}); return; }
   if(t.dataset.scanback2){ go('addtype'); state.scanPick=true; return; }
   if(t.dataset.scanshort){
@@ -681,6 +759,7 @@ document.addEventListener('click', e=>{
     else if(k==='carrier') startScan('ac','كاريير','pwr','Carrier');
     return;
   }
+  if(t.dataset.scanresume){ const o=loadScanPos(state.scanType||'tv'); if(o) startScan(o.cat,o.name,o.mode,o.brand,true); return; }
   if(t.dataset.scanbrand){ const b=t.dataset.scanbrand; startScan(state.scanType||'tv', '', SCAN.mode, b==='*'?'':b); return; }
   if(t.dataset.scanmode){ SCAN.mode=t.dataset.scanmode; if(SCAN.on){ clearTimeout(SCAN.timer); tickScan(); } else render(); return; }
   if(t.dataset.scansave){
@@ -694,7 +773,7 @@ document.addEventListener('click', e=>{
       const r=SCAN.cat+'|'+p[0]+'|'+p[1]+'|'+p[2];
       SAVED.push({k:'fam',r:r,n:nm,s:(SCAN.cat==='stb'?'رسيفر':'شاشة')+' · مسح',codes:{pwr:f.pwr||null,vol:f.vol||null,ch:f.ch||null}});
     }
-    saveSaved(); stopScan(); go('home'); return;
+    saveSaved(); stopScan(); clearScanPos(); go('home'); return;
   }
   if(t.dataset.fresh){ startScan('tv','فريش'); return; }
   if(t.dataset.add){ go('addtype'); return; }
@@ -746,6 +825,7 @@ document.addEventListener('click', e=>{
   if(s==='remote') state.idx=+(p.get('i')||0);
   if(s==='ac') state.ac=+(p.get('i')||0);
   if(s==='profile') state.profile=p.get('id')||'daky';
+  if(s==='scan'){ SCAN.cat=p.get('cat')||'tv'; SCAN.brand=p.get('b')||''; SCAN.idx=+(p.get('i')||0); SCAN.mode=p.get('mode')||'pwr'; SCAN.on=false; SCAN.name=p.get('n')||''; }
   if(p.get('theme')==='light') state.theme='light';
   if(p.get('font')) FONT=p.get('font');
   if(p.get('q')) state.q=p.get('q');
