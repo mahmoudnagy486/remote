@@ -37,8 +37,8 @@ html,body{margin:0;padding:0;overflow-x:hidden;width:100%;background:var(--bg);c
 .sect{display:flex;align-items:center;justify-content:space-between;padding:6px 18px 10px}
 .sect h2{font-size:14.5px;margin:0;font-weight:700;color:var(--txt)}
 .sect span{font-size:12px;color:var(--acc)}
-.devlist{display:flex;gap:10px;padding:0 16px;overflow-x:auto}
-.dev{min-width:150px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:13px}
+.devlist{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 16px}
+.dev{min-width:0;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:13px}
 .dev .nm{font-size:14px;font-weight:700}
 .dev .sub{font-size:11.5px;color:var(--dim);margin-top:3px}
 .dev .row{display:flex;align-items:center;gap:8px;margin-top:10px}
@@ -104,6 +104,16 @@ html,body{margin:0;padding:0;overflow-x:hidden;width:100%;background:var(--bg);c
 .smodes .slbl{font-size:12.5px;color:var(--dim)}
 .schip{font-size:12.5px;padding:8px 14px;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--txt)}
 .schip.on{background:rgba(46,230,168,.16);border-color:rgba(46,230,168,.45);color:var(--acc);font-weight:700}
+.scanbar{display:flex;align-items:center;gap:12px;margin:6px 16px 14px;padding:15px 14px;border-radius:20px;
+  background:linear-gradient(135deg,rgba(46,230,168,.16),rgba(79,140,255,.12));
+  border:1px solid rgba(46,230,168,.4);box-shadow:0 6px 18px rgba(46,230,168,.08)}
+body.light .scanbar{background:linear-gradient(135deg,rgba(14,159,120,.10),rgba(47,111,228,.08));border-color:rgba(14,159,120,.35)}
+.scanbar .sic{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;font-size:19px;color:#04140f;
+  background:linear-gradient(180deg,#3ceeb2,#12a87b);flex:0 0 auto}
+.scanbar .stx{flex:1;min-width:0}
+.scanbar .st{font-size:15px;font-weight:700}
+.scanbar .ss{font-size:11.5px;color:var(--dim);margin-top:3px;line-height:1.5}
+.scanbar .sgo{font-size:20px;color:var(--acc)}
 /* ---- physical remote body ---- */
 .rwrap{display:flex;justify-content:center;padding:2px 10px 28px}
 .rbody{width:min(332px,100%);border-radius:48px 48px 34px 34px;padding:16px 16px 22px;position:relative;direction:ltr;
@@ -166,6 +176,7 @@ body.light .lcd{background:linear-gradient(180deg,#0b1a16,#07110e)}
 <div id="app"></div>
 <div id="toast"></div>
 <script src="data.js"></script>
+<script src="acmeta.js"></script>
 <script src="irdata.js"></script>
 <script src="famdata.js"></script>
 <script src="skybase.js"></script>
